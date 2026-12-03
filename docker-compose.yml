@@ -1,0 +1,22 @@
+# 默认部署：桥接网络，仅提供 HTTP/SOCKS 代理与管理台
+# 透明代理请改用 docker-compose.transparent.yml
+services:
+  ikuai-mihomo:
+    image: ikuai-mihomo:local
+    container_name: ikuai-mihomo
+    restart: unless-stopped
+    ports:
+      - "${PANEL_PORT:-9090}:${PANEL_PORT:-9090}"
+      - "${PROXY_PORT:-7890}:${PROXY_PORT:-7890}"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      PANEL_PORT: ${PANEL_PORT:-9090}
+      PROXY_PORT: ${PROXY_PORT:-7890}
+      DATA_DIR: /data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

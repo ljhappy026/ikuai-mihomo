@@ -1,0 +1,132 @@
+# 已知风险与排错
+
+## 1. 已知风险（务必先读）
+
+| 风险 | 说明 | 缓解措施 |
+| --- | --- | --- |
+| 内核全局模式与直连冲突 | mihomo 原生 `global` 会跳过所有规则 | 本插件用 `rule` + `MATCH,PROXY` 模拟全局代理，保留直连最高优先级；不要在容器内手工把 mode 改成 global |
+| 透明代理单点依赖 | 设备网关指向插件后，插件重启期间设备断网 | 仅对必要设备开启；维护前先关闭开关 |
+| 与爱快 DNS 冲突 | 爱快自身占用 53 | 插件 DNS 只监听 1053，靠 `dns-hijack` 接管客户端 DNS；不要把爱快 DNS 指向插件 |
+| 与爱快防火墙 / 转发链冲突 | TUN 自动加路由 | `auto-redirect: false`，不写 iptables/nftables 规则；仅启用 `auto-route` |
+| fake-ip 导致本地服务打不开 | 域名被解析为 198.18.x.x | 把自建服务域名加入「直连域名」 |
+| SOCKS5 UDP ASSOCIATE | 前置认证代理当前主要转发 TCP；UDP 可经透明代理（TUN）处理 | 需要 UDP 代理的客户端建议使用透明代理模式 |
+| 明文 HTTP 管理台 | 面板为 HTTP，密码不在公网明文传输范围内 | 仅在局域网使用；不要直接映射到公网 |
+| 订阅链接泄露 | 订阅 URL 存于 `subscriptions.json` | 备份文件时注意权限；面板不回显代理密码 |
+| 内核更新中断 | 更新期间代理短暂不可用 | 失败自动保留旧内核；在低峰期更新 |
+| 设备资源 | mihomo + Geo 数据占用内存 | 建议 ≥ 256MB 可用内存 |
+
+## 2. 安装 / 启动
+
+**`.ipkg` 上传失败**
+
+- 确认为 `tar -czf` 生成的 gzip 包，根目录为 `ikuai-mihomo/`
+- `manifest.json` 版本号必须是 `X.Y.Z`
+- 包内必须含 `docker_image.tar.gz`、`app/docker-compose.yaml`、`app/option.json`
+
+**容器反复重启**
+
+```bash
+docker logs ikuai-mihomo-<id> --tail 100
+```
+
+常见原因：
+
+- `/dev/net/tun` 不存在 → 删除 compose 的 `devices` 项
+- 端口被占用 → 修改安装参数中的管理台 / 代理端口
+- 配置校验失败 → 到管理台日志页查看，旧配置已保留为 `config.yaml.bak`
+
+**管理台 404**
+
+- 静态资源路径为 `/app/web`，确认镜像构建时 COPY 完整
+- 本地开发时设置 `WEB_ROOT` 环境变量指向 `web/` 目录
+
+## 3. 代理与内核
+
+**内核未运行**
+
+- 查看 `/data/logs/system.log`
+- 手工校验配置：
+
+```bash
+docker exec -it <container> /data/kernel/current -t -d /data/config -f /data/config/config.yaml
+```
+
+**所有请求失败**
+
+1. 检查「总代理开关」是否开启
+2. 检查当前节点延迟测试是否成功
+3. 检查订阅是否过期（订阅页「最后成功」时间）
+4. 检查 `MATCH` 规则是否存在
+
+**国内网站也走代理**
+
+- 确认「直连列表」包含国内域名；GeoIP 数据是否正常更新
+- 检查规则顺序：直连列表必须在代理规则之前（面板自动生成，不要手改 YAML）
+
+**节点测速全部超时**
+
+- 节点本身失效，或本机出网受限
+- URL 测试使用 `health_check_url`，可在设置中改为可达地址
+
+## 4. 透明代理
+
+**设备网关指向插件后断网**
+
+- 容器是否 host 网络且 `NET_ADMIN`
+- 面板透明代理开关是否打开
+- 在宿主执行 `ip route show | grep MhMomo` 确认 TUN 路由存在
+
+**DNS 解析异常**
+
+- 确认 `dns.listen` 为 `0.0.0.0:1053`，未占用 53
+- 确认 `tun.dns-hijack` 包含 `any:53`
+- 客户端 DNS 指向爱快即可，不需要改
+
+**爱快 Web 后台访问变慢**
+
+- 把爱快管理域名/IP 加入「直连 IP 列表」
+- 确认未把爱快整机流量引入 TUN（只改终端设备的网关）
+
+## 5. 数据与更新
+
+**重启后配置丢失**
+
+- 确认 `/data` 是持久挂载，而不是容器可写层
+- ipkg 安装时爱快框架是否保留了数据目录
+
+**GeoIP/Geosite 更新失败**
+
+- 面板会依次尝试所有备选源；查看失败原因
+- 自定义源需返回 `.dat` 或 `.metadb` 文件，且 > 64KB
+- 国内网络可换用可访问的镜像源
+
+**内核在线更新失败**
+
+- 检查 GitHub Releases 可达性
+- `sources.json` 中的 `kernel.release_api` / `download_template` 可改为镜像地址
+- 失败时旧内核仍在使用，可稍后重试
+
+## 6. 快速诊断命令
+
+```bash
+# 容器日志
+docker logs ikuai-mihomo-<id> --tail 200
+
+# 内核版本
+docker exec <container> /data/kernel/current -v
+
+# 校验配置
+docker exec <container> /data/kernel/current -t -d /data/config -f /data/config/config.yaml
+
+# 查看内核连接
+curl -s -H 'Authorization: Bearer <api_secret>' http://127.0.0.1:9091/connections
+
+# 查看规则顺序
+head -40 /data/config/config.yaml | tail -20
+```
+
+## 7. 上报问题时请提供
+
+- 爱快固件版本、插件版本、内核版本、设备架构
+- `/data/logs/system.log` 最后 100 行
+- 触发问题的操作步骤与预期/实际结果

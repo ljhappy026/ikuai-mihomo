@@ -1,0 +1,26 @@
+# 透明代理（旁路由网关）部署：host 网络 + TUN
+# 部署前确认 /dev/net/tun 存在，且 PANEL_PORT / PROXY_PORT 未被爱快占用
+services:
+  ikuai-mihomo:
+    image: ikuai-mihomo:local
+    container_name: ikuai-mihomo
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      PANEL_PORT: ${PANEL_PORT:-9090}
+      PROXY_PORT: ${PROXY_PORT:-7890}
+      DATA_DIR: /data
+      TRANSPARENT_AVAILABLE: "1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
