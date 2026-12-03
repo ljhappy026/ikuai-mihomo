@@ -1,0 +1,26 @@
+services:
+  ikuai-mihomo:
+    image: ikuai-mihomo:ikuai
+    container_name: ikuai-mihomo-${NAME_NONCE}
+    # 透明代理需要 host 网络；仅需客户端手动填代理时，
+    # 可改用 docs/DEPLOYMENT.md 中的 bridge 版本 compose
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./data/ikuai-mihomo:/data
+    environment:
+      TZ: ${TZ}
+      PANEL_PORT: ${APP_PORT_WEB}
+      PROXY_PORT: ${APP_PORT_PROXY}
+      TRANSPARENT_AVAILABLE: "1"
+      DATA_DIR: /data
+    restart: ${RESTART}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,17 @@
+{
+    "name": "ikuai-mihomo",
+    "version": "__IKM_IPKG_VERSION__",
+    "display_name": "iKuai Mihomo",
+    "image": "ikuai-mihomo:ikuai",
+    "description": "基于 mihomo（Clash.Meta）内核的爱快 4.x 代理插件，内置中文 Web 管理台、多用户认证、订阅与规则管理、内核在线更新",
+    "type": "1",
+    "maintainer": "ljhappy026",
+    "maintainer_url": "https://github.com/ljhappy026/ikuai-mihomo",
+    "distributor": "ljhappy026",
+    "distributor_url": "https://github.com/ljhappy026/ikuai-mihomo",
+    "requirements": {
+        "memory": "256MB",
+        "storage": "200MB",
+        "os_min_version": "4.0.0"
+    }
+}
