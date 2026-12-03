@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ikuai-mihomo 管理台</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="login" class="login-mask hidden">
+  <form class="login-card" id="login-form">
+    <div class="login-logo">M</div>
+    <h1>ikuai-mihomo</h1>
+    <p class="muted">爱快 4.x 代理插件管理台</p>
+    <input type="password" id="login-password" placeholder="管理密码（默认 admin）" autocomplete="current-password" required>
+    <button type="submit" class="primary block">登录</button>
+    <p class="hint">登录后请立即在「运行状态」页修改管理密码</p>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">M</span><span>ikuai-mihomo</span></div>
+    <nav id="nav">
+      <button class="nav-item active" data-page="status">运行状态</button>
+      <button class="nav-item" data-page="subscriptions">配置订阅</button>
+      <button class="nav-item" data-page="nodes">节点列表</button>
+      <button class="nav-item" data-page="sources">规则管理</button>
+      <button class="nav-item" data-page="rules">规则列表</button>
+      <button class="nav-item" data-page="logs">日志</button>
+      <button class="nav-item" data-page="tasks">定时任务</button>
+    </nav>
+    <div class="sidebar-foot">
+      <div id="side-version" class="muted small">内核 —</div>
+      <button id="logout" class="ghost small">退出登录</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">运行状态</h1>
+        <p id="page-sub" class="muted small">插件运行状态与全局代理控制</p>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text" class="small">检测中…</span>
+        <button id="btn-save-all" class="ghost">应用配置</button>
+      </div>
+    </header>
+    <div id="toast" class="toast hidden"></div>
+
+    <section class="page" id="page-status"></section>
+    <section class="page hidden" id="page-subscriptions"></section>
+    <section class="page hidden" id="page-nodes"></section>
+    <section class="page hidden" id="page-sources"></section>
+    <section class="page hidden" id="page-rules"></section>
+    <section class="page hidden" id="page-logs"></section>
+    <section class="page hidden" id="page-tasks"></section>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
