@@ -16,3 +16,8 @@ packaging/ikuai-ipkg/ikuai-mihomo/ui/ico/app.png
 Thumbs.db
 *.log
 .env
+
+# 爱快应用市场包必须携带这些文件，否则 compose 变量为空、容器无法创建
+!packaging/ikuai-ipkg/ikuai-mihomo/app/.env
+!packaging/ikuai-ipkg/ikuai-mihomo/log/install.log
+!packaging/ikuai-ipkg/ikuai-mihomo/log/run.log

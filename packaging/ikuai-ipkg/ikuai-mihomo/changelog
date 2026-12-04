@@ -1,3 +1,12 @@
+1.0.3
+- 修复爱快应用市场安装后只导入 Docker 镜像、未创建容器的问题：补齐 app/.env 标准变量默认值（HOST_IP / APP_PORT_WEB / CPUS_LIMIT / MEMORY_LIMIT / RESTART）以及 log/install.log、log/run.log，与爱快官方可运行应用包结构对齐
+
+1.0.2
+- 修复 compose 引用自定义变量导致容器创建失败；容器内端口固定 9090/7890，宿主映射由标准变量 APP_PORT_WEB 提供
+
+1.0.1
+- 修复插件图标路径为 ui/ico/app.png；compose 补充端口映射；移除强制挂载 /dev/net/tun
+
 1.0.0
 - 首个版本
 - 内置 mihomo 内核与版本管理、在线更新
