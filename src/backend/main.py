@@ -90,11 +90,20 @@ class Application:
             if not ok:
                 log_line(self.system_log, f"配置校验失败，已保留旧配置：{error}", "ERROR")
                 candidate.unlink(missing_ok=True)
+                # 兜底：新配置不可用时，若旧配置存在且内核没起来，先用旧配置拉起内核，
+                # 避免节点切换 / 测速等所有内核接口都报「连接被拒绝」。
+                if target.exists() and not self.kernel.is_running():
+                    try:
+                        self.kernel.start(str(target))
+                        log_line(self.system_log, "已使用上一份有效配置启动内核", "WARN")
+                    except KernelError as exc:
+                        log_line(self.system_log, f"旧配置启动内核失败：{exc}", "ERROR")
                 return False
             if target.exists():
                 shutil.copyfile(str(target), str(directory / "config.yaml.bak"))
             os.replace(str(candidate), str(target))
-            log_line(self.system_log, "配置已更新并通过内核校验")
+            log_line(self.system_log, f"配置已更新并通过校验{('，提示：' + error) if error else ''}",
+                     "WARN" if error else "INFO")
             try:
                 if self.kernel.is_running():
                     if not self.kernel.reload():

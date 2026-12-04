@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "backend"))
 
 from kernel import KernelManager  # noqa: E402
 
+# 保留真实校验实现，供配置校验兜底逻辑单测使用（下面会 monkeypatch 假内核）
+RealValidateConfig = KernelManager.validate_config
+RealLocalValidate = KernelManager._local_validate
+
 # 假内核：校验永远通过，API 返回空对象
 KernelManager.validate_config = lambda self, path: (True, "")
 KernelManager.start = lambda self, config_path: None
@@ -124,6 +128,41 @@ def main():
             assert "DOMAIN,example.com,DIRECT" in config
             assert "mixed-port: 17890" in config
             assert "listen: 0.0.0.0:1053" in config
+
+            # 回归：url-test / fallback 必须 lazy，否则内核 -t 会触发健康检查阻塞启动
+            import yaml as _yaml
+            groups = _yaml.safe_load(config)["proxy-groups"]
+            assert all(g.get("lazy") is True for g in groups
+                       if g.get("type") in ("url-test", "fallback")), groups
+
+            # 回归：本地结构校验能识别非法配置
+            bad = Path(directory) / "config" / "bad.yaml"
+            bad.write_text("rules:\n  - MATCH,PROXY\n", encoding="utf-8")
+            local_ok, local_err = RealLocalValidate(str(bad))
+            assert local_ok is False and "proxies" in local_err, (local_ok, local_err)
+            bad.unlink(missing_ok=True)
+            assert RealLocalValidate(str(Path(directory) / "config" / "config.yaml"))[0] is True
+
+            # 回归：内核 -t 超时不应阻塞配置落盘（用假内核实例 + monkeypatch subprocess）
+            import subprocess as _subprocess
+            fake_kernel = KernelManager.__new__(KernelManager)
+            fake_kernel.store = app.store
+            fake_kernel.root = Path(directory)
+            fake_kernel.kernel_dir = Path(directory) / "kernel"
+            original_run = _subprocess.run
+            original_binary = KernelManager.binary
+            KernelManager.binary = lambda self: Path(sys.executable)
+
+            def timeout_run(*args, **kwargs):
+                raise _subprocess.TimeoutExpired(args[0] if args else "mihomo", kwargs.get("timeout", 15))
+
+            _subprocess.run = timeout_run
+            try:
+                ok, error = RealValidateConfig(fake_kernel, str(Path(directory) / "config" / "config.yaml"))
+                assert ok is True and "超时" in error, (ok, error)
+            finally:
+                _subprocess.run = original_run
+                KernelManager.binary = original_binary
             print("API SMOKE TEST PASSED")
         finally:
             app.stop()

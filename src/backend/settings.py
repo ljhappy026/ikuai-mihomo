@@ -121,7 +121,7 @@ DEFAULT_SETTINGS = {
     "dns_listen": "0.0.0.0:1053",
     "dns_nameservers": ["223.5.5.5", "119.29.29.29", "https://doh.pub/dns-query"],
     "dns_fallback": ["https://223.5.5.5/dns-query", "8.8.8.8"],
-    "health_check_url": "https://www.gstatic.com/generate_204",
+    "health_check_url": "https://www.baidu.com",
     "api_secret": "",
     "session_secret": "",
     "connectivity_targets": [
@@ -178,6 +178,12 @@ class Store:
             changed = True
         if not settings.get("api_secret"):
             settings["api_secret"] = secrets.token_urlsafe(24)
+            changed = True
+        # 旧版本默认探测地址在国内直连不可达，会让 url-test 组测速长期失败；升级时自动迁移
+        if settings.get("health_check_url") in (
+            "https://www.gstatic.com/generate_204", "http://www.gstatic.com/generate_204"
+        ):
+            settings["health_check_url"] = "https://www.baidu.com"
             changed = True
         if changed:
             self.set("settings", settings)

@@ -216,24 +216,59 @@ class KernelManager:
         time.sleep(0.5)
         self.start(config_path)
 
+    @staticmethod
+    def _local_validate(config_path: str) -> tuple[bool, str]:
+        """不依赖内核与网络的本地结构校验，作为 -t 超时时的兜底。"""
+        try:
+            import yaml
+            data = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001 - 解析异常统一转成校验失败
+            return False, f"配置文件解析失败：{exc}"
+        if not isinstance(data, dict):
+            return False, "配置文件顶层必须是映射"
+        for key in ("proxies", "proxy-groups", "rules"):
+            if key not in data:
+                return False, f"配置缺少 {key} 段"
+        if not isinstance(data.get("rules"), list) or not data["rules"]:
+            return False, "rules 不能为空"
+        if not isinstance(data.get("proxy-groups"), list) or not data["proxy-groups"]:
+            return False, "proxy-groups 不能为空"
+        return True, ""
+
     def validate_config(self, config_path: str) -> tuple[bool, str]:
-        """用内核自身的 -t 校验配置，返回 (是否通过, 错误摘要)。"""
+        """校验配置。以本地结构校验为准，内核 -t 仅做尽力校验。
+
+        原因：mihomo -t 会初始化 url-test/fallback 组并发起健康检查，节点不可达时
+        会长时间阻塞（此前 timeout=60 反复超时），导致配置无法落盘、内核永不启动。
+        """
+        local_ok, local_error = self._local_validate(config_path)
+        if not local_ok:
+            return False, local_error
         try:
             binary = str(self.binary())
         except KernelError as exc:
-            return False, str(exc)
+            return True, f"内核二进制未就绪，已用本地结构校验：{exc}"
         config_dir = str(Path(config_path).parent)
         try:
             result = subprocess.run(
                 [binary, "-t", "-d", config_dir, "-f", config_path],
-                capture_output=True, text=True, timeout=60,
+                capture_output=True, text=True, timeout=15,
             )
+        except subprocess.TimeoutExpired:
+            return True, "内核深度校验超时（健康检查阻塞），已用本地结构校验通过"
         except (OSError, subprocess.SubprocessError) as exc:
-            return False, str(exc)
+            return True, f"内核深度校验不可用（{exc}），已用本地结构校验通过"
         if result.returncode == 0:
             return True, ""
         detail = (result.stderr or result.stdout or "").strip().splitlines()
-        return False, detail[-1][:300] if detail else "内核拒绝该配置"
+        message = detail[-1][:300] if detail else "内核拒绝该配置"
+        lowered = message.lower()
+        if any(key in lowered for key in (
+            "timeout", "timed out", "connection refused", "dial tcp",
+            "i/o timeout", "no such host", "network is unreachable",
+        )):
+            return True, f"内核深度校验遇到网络问题（{message}），已用本地结构校验通过"
+        return False, message
 
     # ----------------------------------------------------------------- API
 

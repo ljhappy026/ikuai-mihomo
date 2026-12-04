@@ -58,11 +58,19 @@ docker logs ikuai-mihomo-<id> --tail 100
 **内核未运行**
 
 - 查看 `/data/logs/system.log`
-- 手工校验配置：
+- 若出现 `配置校验失败 ... timed out after 60 seconds`，说明是 v1.0.6 及更早版本：`mihomo -t` 会初始化 url-test / fallback 组并做外网健康检查，节点不可达时校验超时，配置无法落盘、内核永不启动。升级到 v1.0.7 即可解决（代理组改为 lazy，校验以本地结构为准）
+- 临时处理：删除配置里的 `url-test` / `fallback` 组，或把 `health_check_url` 改为容器内可达地址，再重新应用配置
+- 手工校验配置（不要长时间阻塞）：
 
 ```bash
-docker exec -it <container> /data/kernel/current -t -d /data/config -f /data/config/config.yaml
+docker exec -it <container> timeout 15 /data/kernel/current -t -d /data/config -f /data/config/config.yaml
 ```
+
+**节点切换报「内核 API 调用失败 PUT /proxies/PROXY：连接被拒绝」**
+
+- 内核没在运行，external-controller（9091）没有监听，并非节点本身问题
+- v1.0.7 起会直接提示「内核未运行」，并在校验失败时用上一份有效配置拉起内核
+- 在「运行状态」页查看内核是否运行；若未运行，按上一条排查配置校验失败原因
 
 **所有请求失败**
 

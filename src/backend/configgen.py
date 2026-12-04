@@ -122,14 +122,14 @@ def build_config(store: Store, *, allow_transparent: bool | None = None) -> dict
 
     proxies = collect_proxies(store)
     proxy_names = [proxy["name"] for proxy in proxies] or ["DIRECT"]
+    health_url = settings.get("health_check_url") or "https://www.baidu.com"
     groups = [
         {"name": "PROXY", "type": "select", "proxies": ["自动选择", "故障转移"] + proxy_names + ["DIRECT"]},
+        # lazy 必须开启：否则内核 -t 校验 / 启动时就做健康检查，节点不可达会阻塞配置落盘和内核启动
         {"name": "自动选择", "type": "url-test", "proxies": proxy_names,
-         "url": settings.get("health_check_url", "https://www.gstatic.com/generate_204"),
-         "interval": 300, "tolerance": 50},
+         "url": health_url, "interval": 300, "tolerance": 50, "lazy": True},
         {"name": "故障转移", "type": "fallback", "proxies": proxy_names,
-         "url": settings.get("health_check_url", "https://www.gstatic.com/generate_204"),
-         "interval": 300},
+         "url": health_url, "interval": 300, "lazy": True},
     ]
 
     config: dict = {

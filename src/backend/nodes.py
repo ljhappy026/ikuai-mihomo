@@ -87,6 +87,11 @@ class NodeManager:
     def switch(self, name: str) -> dict:
         """切换 PROXY 策略组当前生效节点。"""
         require(bool(name), "节点名称不能为空")
+        if not self.kernel.is_running():
+            raise ValidationError(
+                "内核未运行，无法切换节点。请到「运行状态」页确认配置已应用；"
+                "若日志显示配置校验失败，请检查节点可用性后重试"
+            )
         self.kernel.select_proxy("PROXY", name)
         return {"name": name}
 
@@ -137,7 +142,7 @@ class NodeManager:
 
     def test_url(self, name: str, url: str | None = None, timeout: int = 5000) -> dict:
         settings = self.store.get("settings")
-        target = url or settings.get("health_check_url", "https://www.gstatic.com/generate_204")
+        target = url or settings.get("health_check_url") or "https://www.baidu.com"
         try:
             result = self.kernel.delay(name, target, timeout)
         except Exception as exc:  # noqa: BLE001 - 内核 API 异常统一转成测试结果
