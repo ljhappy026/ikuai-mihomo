@@ -13,19 +13,6 @@
     "type": "integer"
   },
   {
-    "default": 17891,
-    "min": 1,
-    "max": 65535,
-    "attrname": "APP_PORT_PROXY",
-    "label": {
-      "en": "HTTP/SOCKS Port",
-      "zh": "客户端代理端口"
-    },
-    "required": true,
-    "scope": "config",
-    "type": "integer"
-  },
-  {
     "default": "Asia/Shanghai",
     "attrname": "TZ",
     "label": {

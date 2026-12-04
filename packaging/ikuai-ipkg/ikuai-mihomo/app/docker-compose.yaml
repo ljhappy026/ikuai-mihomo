@@ -8,19 +8,19 @@ services:
           cpus: ${CPUS_LIMIT}
           memory: ${MEMORY_LIMIT}
     restart: ${RESTART}
-    # iKuai 应用市场依赖 ports 暴露 Web 服务，必须用桥接网络 + 端口映射。
-    # 透明代理（TUN/host 网络）需参考 docs/DEPLOYMENT.md 另行部署。
+    # 爱快应用市场只保证注入标准变量（HOST_IP / APP_PORT_WEB / NAME_NONCE /
+    # CPUS_LIMIT / MEMORY_LIMIT / RESTART / TZ）。容器内端口固定写死，避免
+    # 引用自定义变量导致 compose 校验失败、容器无法创建。
+    # 后端监听容器 9090（管理台）与 7890（客户端代理），此处做端口映射。
     ports:
-      - ${HOST_IP}:${APP_PORT_WEB}:${APP_PORT_WEB}
-      - ${HOST_IP}:${APP_PORT_PROXY}:${APP_PORT_PROXY}
+      - ${HOST_IP}:${APP_PORT_WEB}:9090
+      - ${HOST_IP}:17891:7890
     volumes:
       - ./data/ikuai-mihomo:/data
     env_file:
       - ./environment
     environment:
       TZ: ${TZ}
-      PANEL_PORT: ${APP_PORT_WEB}
-      PROXY_PORT: ${APP_PORT_PROXY}
       TRANSPARENT_AVAILABLE: "0"
       DATA_DIR: /data
     logging:
