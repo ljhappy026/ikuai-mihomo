@@ -54,7 +54,7 @@ def chunk(tag, data):
 
 
 def main():
-    default = Path(__file__).resolve().parents[1] / "packaging/ikuai-ipkg/ikuai-mihomo/ui/ico/icon.png"
+    default = Path(__file__).resolve().parents[1] / "packaging/ikuai-ipkg/ikuai-mihomo/ui/ico/app.png"
     output = Path(sys.argv[1]) if len(sys.argv) > 1 else default
     output.parent.mkdir(parents=True, exist_ok=True)
     pixels = make_pixels()
