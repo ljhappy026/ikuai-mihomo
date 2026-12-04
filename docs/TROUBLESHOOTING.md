@@ -22,6 +22,13 @@
 - 确认为 `tar -czf` 生成的 gzip 包，根目录为 `ikuai-mihomo/`
 - `manifest.json` 版本号必须是 `X.Y.Z`
 - 包内必须含 `docker_image.tar.gz`、`app/docker-compose.yaml`、`app/option.json`
+- 包内必须含 `app/.env`（提供 `HOST_IP` / `APP_PORT_WEB` / `CPUS_LIMIT` / `MEMORY_LIMIT` / `RESTART` 默认值）以及 `log/install.log`、`log/run.log`。这三项缺失时，爱快只导入 Docker 镜像，compose 因变量为空而校验失败，容器不会创建，应用页也没有日志。v1.0.3 起已补齐
+
+**只导入镜像、容器没有创建**
+
+- 确认安装的是 v1.0.3 或更新版本；v1.0.0–v1.0.2 的包缺少 `app/.env` 与 `log/` 文件
+- 若必须手工修复旧包：解压 `.ipkg`，在 `app/.env` 写入 `HOST_IP=0.0.0.0`、`APP_PORT_WEB=19090`、`CPUS_LIMIT=0`、`MEMORY_LIMIT=0`、`RESTART=always`，补齐 `log/install.log` 与 `log/run.log` 空文件后重新打包安装
+- 临时兜底：在爱快 Docker → Compose 中新建编排，直接粘贴包内 `app/docker-compose.yaml`，并把变量按实际端口替换
 
 **容器反复重启**
 
