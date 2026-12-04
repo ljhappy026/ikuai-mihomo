@@ -1,6 +1,6 @@
 [
   {
-    "default": 9090,
+    "default": 19090,
     "min": 1,
     "max": 65535,
     "attrname": "APP_PORT_WEB",
@@ -13,7 +13,7 @@
     "type": "integer"
   },
   {
-    "default": 7890,
+    "default": 17891,
     "min": 1,
     "max": 65535,
     "attrname": "APP_PORT_PROXY",

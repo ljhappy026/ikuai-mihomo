@@ -23,7 +23,7 @@ fi
 echo "=== 构建 ikuai-mihomo v${VERSION} ipkg ==="
 
 # 0. 生成插件图标（仓库不跟踪二进制文件）
-ICON_PATH="$TEMPLATE_DIR/ui/ico/icon.png"
+ICON_PATH="$TEMPLATE_DIR/ui/ico/app.png"
 if [[ ! -f "$ICON_PATH" ]]; then
   echo "[0/3] 生成插件图标..."
   python3 "$PROJECT_DIR/scripts/gen-icon.py" "$ICON_PATH" \

@@ -23,8 +23,8 @@
 
 1. 在装有 Docker 的机器上执行 `bash build.sh 1.0.0`，生成 `packaging/ikuai-ipkg/ikuai-mihomo-x86_64.ipkg`（图标由 `scripts/gen-icon.py` 自动生成，无需手工准备）
 2. 爱快控制台 → **高级应用 → 应用市场 → 本地安装** → 上传该 `.ipkg`
-3. 安装参数：管理台端口默认 `9090`，客户端代理端口默认 `7890`
-4. 浏览器打开 `http://爱快IP:9090`，默认管理密码 `admin`，**登录后立即修改**
+3. 安装参数：管理台端口默认 `19090`，客户端代理端口默认 `17891`（已避开常见 DNAT 冲突）
+4. 浏览器打开 `http://爱快IP:19090`，默认管理密码 `admin`，**登录后立即修改**
 
 详细步骤见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
