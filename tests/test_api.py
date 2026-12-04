@@ -49,6 +49,102 @@ def request(path, method="GET", body=None, cookie=None):
         return exc.code, exc.read().decode(), None
 
 
+def test_socks5_upstream_handshake():
+    """回归：前置代理必须先与上游 mihomo 完成 SOCKS5 握手，再转发 CONNECT。"""
+    import socket
+    import struct
+    from proxyfront import ProxyFront
+
+    def recv_exact(sock, size):
+        data = b""
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError("连接提前关闭")
+            data += chunk
+        return data
+
+    def free_port():
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        return port
+
+    upstream_port, front_port = free_port(), free_port()
+    listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", upstream_port))
+    listener.listen(1)
+    errors = []
+
+    def fake_mihomo():
+        try:
+            conn, _ = listener.accept()
+            conn.settimeout(5)
+            greeting = recv_exact(conn, 2)
+            methods = recv_exact(conn, greeting[1])
+            # 修复前这里会收到客户端的 CONNECT 包（0x05 0x01 0x00 ...），断言失败
+            assert greeting[0] == 0x05 and 0x00 in methods, (greeting, methods)
+            conn.sendall(b"\x05\x00")
+            request = recv_exact(conn, 4)
+            assert request[0] == 0x05 and request[1] == 0x01, request
+            atyp = request[3]
+            if atyp == 0x03:
+                length = recv_exact(conn, 1)[0]
+                recv_exact(conn, length)
+            elif atyp == 0x01:
+                recv_exact(conn, 4)
+            recv_exact(conn, 2)
+            conn.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01" + struct.pack("!H", 80))
+            payload = conn.recv(1024)
+            conn.sendall(b"ECHO:" + payload)
+            conn.shutdown(socket.SHUT_WR)
+            try:
+                conn.recv(1)  # 等对端先关，避免 Windows 上未读数据触发 RST
+            except OSError:
+                pass
+            conn.close()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            listener.close()
+
+    threading.Thread(target=fake_mihomo, daemon=True).start()
+
+    class FakeStore:
+        def get(self, key):
+            if key == "settings":
+                return {"proxy_port": front_port, "internal_proxy_port": upstream_port}
+            if key == "users":
+                return [{"username": "so", "password": "lion4pasd", "enabled": True}]
+            return []
+
+    front = ProxyFront(FakeStore(), tempfile.mkdtemp())
+    assert front.start() is True
+    try:
+        client = socket.create_connection(("127.0.0.1", front_port), timeout=5)
+        client.settimeout(5)
+        try:
+            client.sendall(b"\x05\x01\x02")
+            assert recv_exact(client, 2) == b"\x05\x02", "认证方法协商失败"
+            client.sendall(b"\x01\x02so\x09lion4pasd")
+            assert recv_exact(client, 2) == b"\x01\x00", "账号认证失败"
+            host = b"example.com"
+            client.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host + struct.pack("!H", 80))
+            reply = recv_exact(client, 10)
+            assert reply[:2] == b"\x05\x00", f"CONNECT 失败：{reply!r}"
+            client.sendall(b"ping")
+            echo = recv_exact(client, 9)
+            assert echo == b"ECHO:ping", f"数据透传失败：{echo!r}"
+        finally:
+            client.close()
+        assert not errors, f"上游 mihomo 模拟异常：{errors}"
+    finally:
+        front.stop()
+    print("SOCKS5 UPSTREAM HANDSHAKE TEST PASSED")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         os.environ["DATA_DIR"] = directory
@@ -163,6 +259,8 @@ def main():
             finally:
                 _subprocess.run = original_run
                 KernelManager.binary = original_binary
+
+            test_socks5_upstream_handshake()
             print("API SMOKE TEST PASSED")
         finally:
             app.stop()

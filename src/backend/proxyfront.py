@@ -224,7 +224,9 @@ class ProxyFront:
                 client.sendall(b"\x05\xff")
                 return
             client.sendall(b"\x05\x02")
-            auth = self._recv_exact(client, 2)
+            # RFC 1929：认证报文为 VER(1) + ULEN(1) + UNAME + PLEN(1) + PASSWD。
+            # 此前这里先读 2 字节再读 ULEN，会把用户名首字符当成长度导致认证失败。
+            auth = self._recv_exact(client, 1)
             if auth[0] != 0x01:
                 client.sendall(b"\x01\x01")
                 return
@@ -241,7 +243,7 @@ class ProxyFront:
                 client.sendall(b"\x05\x00")
             elif 0x02 in methods:
                 client.sendall(b"\x05\x02")
-                self._recv_exact(client, 2)
+                self._recv_exact(client, 1)  # VER
                 user_len = self._recv_exact(client, 1)[0]
                 username = self._recv_exact(client, user_len).decode("utf-8", errors="replace")
                 pass_len = self._recv_exact(client, 1)[0]
@@ -270,9 +272,19 @@ class ProxyFront:
         source_ip = client.getpeername()[0] if client.getpeername() else "-"
         self.log_access(source_ip, username, f"{host}:{port}", "SOCKS5")
 
-        upstream = self._connect_upstream()
+        upstream = None
         try:
-            upstream.sendall(request + bytes([atyp]))
+            upstream = self._connect_upstream()
+            # 必须先与上游 mihomo 完成 SOCKS5 握手，再转发 CONNECT 请求。
+            # 直接转发会让 mihomo 把 CONNECT 包当作 greeting（0x05 0x01 0x00 ...），
+            # 它回一个方法选择后双方互相等待，表现为客户端 SOCKS5 连接超时。
+            upstream.sendall(b"\x05\x01\x00")
+            method = self._recv_exact(upstream, 2)
+            if method != b"\x05\x00":
+                raise ConnectionError("上游代理握手失败")
+            # request 的 4 字节已含 VER/CMD/RSV/ATYP，不能再补一个 ATYP，
+            # 否则上游会把下一段的长度字段读错，隧道数据错位。
+            upstream.sendall(request)
             if atyp == 0x01:
                 upstream.sendall(socket.inet_aton(host))
             elif atyp == 0x03:
@@ -281,8 +293,17 @@ class ProxyFront:
             else:
                 upstream.sendall(socket.inet_pton(socket.AF_INET6, host))
             upstream.sendall(struct.pack("!H", port))
-        except OSError:
-            upstream.close()
+        except (OSError, ConnectionError):
+            # 给客户端明确失败响应，不要让它一直等到超时
+            try:
+                client.sendall(b"\x05\x01\x00\x01\x00\x00\x00\x00\x00\x00")
+            except OSError:
+                pass
+            if upstream is not None:
+                try:
+                    upstream.close()
+                except OSError:
+                    pass
             return
         client.settimeout(None)
         upstream.settimeout(None)
