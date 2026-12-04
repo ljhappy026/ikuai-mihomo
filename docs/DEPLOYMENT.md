@@ -8,8 +8,8 @@
 | 架构 | x86_64（当前 ipkg 包为 amd64；arm64 需自行用 `build.sh` 构建改包） |
 | 内存 | 建议 ≥ 256MB 可用 |
 | Docker | 爱快插件中的 Docker 服务可用；内置 Docker 18.09 用 `DOCKER_BUILDKIT=0` 构建 |
-| 端口 | 管理台 9090、代理 7890 未被其它服务占用 |
-| TUN | 透明代理需要 `/dev/net/tun`；仅客户端填代理时不需要 |
+| 端口 | 管理台 19090、代理 17891 未被其它服务占用（默认值已避开常见冲突） |
+| TUN | 应用市场安装包默认桥接模式；透明代理需另行手动部署并确认 `/dev/net/tun` |
 
 SSH 检查（可选）：
 
@@ -44,14 +44,14 @@ packaging/ikuai-ipkg/ikuai-mihomo-x86_64.ipkg
 1. 爱快控制台 → **高级应用 → 应用市场 → 本地安装**
 2. 上传 `ikuai-mihomo-x86_64.ipkg`
 3. 安装参数：
-   - **管理台端口**：默认 `9090`（浏览器访问用）
-   - **客户端代理端口**：默认 `7890`
+   - **管理台端口**：默认 `19090`（浏览器访问用）
+   - **客户端代理端口**：默认 `17891`
    - **时区**：`Asia/Shanghai`
 4. 等待容器启动（首次需加载离线镜像，约 1–3 分钟）
 
 ## 3. 首次配置
 
-1. 浏览器打开 `http://爱快IP:9090`，默认密码 `admin`
+1. 浏览器打开 `http://爱快IP:19090`，默认密码 `admin`
 2. **立即修改管理密码**（运行状态页底部）
 3. 「配置订阅」→ 添加订阅并立即更新；或「一键导入」粘贴节点分享链接
 4. 「运行状态」→ 检查连通性、测速、切换节点
@@ -61,17 +61,18 @@ packaging/ikuai-ipkg/ikuai-mihomo-x86_64.ipkg
 
 - 代理类型：HTTP 或 SOCKS5
 - 地址：爱快 IP
-- 端口：7890
+- 端口：17891
 - 用户名 / 密码：第 5 步创建的账号
 
-## 4. 启用透明代理（可选）
+## 4. 启用透明代理（可选，需手动改用 host 网络）
 
-> 默认安装已使用 host 网络 + TUN，但**必须手动打开面板开关**才会生成 TUN 配置。
+> 应用市场安装包为保证容器能稳定启动，**默认使用桥接网络 + 端口映射，不含 TUN**。透明代理需要手动改用 `docker-compose.transparent.yml` 部署（在路由器 SSH/终端中执行），且必须先确认 `/dev/net/tun` 存在。
 
-1. 确认 `/dev/net/tun` 存在；若容器因缺少 TUN 设备无法启动，请删除 `app/docker-compose.yaml` 中的 `devices` 段后重装，此时只能使用客户端代理模式。
-2. 面板「运行状态」→ 打开「本机透明代理」
-3. 爱快控制台 → **网络设置 → DHCP 设置 → DHCP 静态分配** → 选择目标设备 → 网关填写爱快 IP（本插件与爱快同宿主），DNS 保持不变
-4. 在目标设备上验证：
+1. 确认 `/dev/net/tun` 存在；不存在则无法启用透明代理，请继续使用客户端代理模式
+2. 手动部署 host 网络版本：`TRANSPARENT_AVAILABLE=1 PANEL_PORT=19090 PROXY_PORT=17891 docker compose -f docker-compose.transparent.yml up -d`
+3. 面板「运行状态」→ 打开「本机透明代理」
+4. 爱快控制台 → **网络设置 → DHCP 设置 → DHCP 静态分配** → 选择目标设备 → 网关填写爱快 IP（本插件与爱快同宿主），DNS 保持不变
+5. 在目标设备上验证：
 
 ```bash
 curl -s https://www.baidu.com -o /dev/null -w '%{http_code}\n'   # 国内直连
@@ -86,7 +87,7 @@ curl -s https://api.ipify.org                                    # 出口应为�
 
 ## 5. 仅客户端代理模式（bridge）
 
-若不需要透明代理或 TUN 不可用，使用 `docker-compose.yml`：
+应用市场安装包默认即为该模式；源码部署时使用 `docker-compose.yml`：
 
 ```bash
 docker build --build-arg TARGETPLATFORM=linux/amd64 -t ikuai-mihomo:local .
@@ -94,7 +95,7 @@ mkdir -p data
 docker compose up -d
 ```
 
-此时容器不会改动宿主路由表，仅提供 `9090` 管理台与 `7890` 代理端口。
+此时容器不会改动宿主路由表，仅提供 `9090` 管理台与 `7890` 代理端口（源码默认端口，应用市场安装包已改为 19090/17891）。
 
 ## 6. 数据位置
 
