@@ -210,16 +210,23 @@ def http_get(
     headers: dict | None = None,
     allow_insecure: bool = False,
     max_bytes: int = 64 * 1024 * 1024,
+    proxy_url: str | None = None,
 ) -> bytes:
-    """下载外部资源；不使用宿主代理环境变量，避免订阅请求被自身代理绕回。"""
+    """下载外部资源；默认不使用宿主代理环境变量，避免订阅请求被自身代理绕回。
+
+    直连失败时可显式传入 proxy_url（通常是本机 mihomo 的 mixed 端口），
+    用于 GeoIP / 内核等公网资源下载，避免爱快容器直连 GitHub 超时。
+    """
     require(valid_url(url), "下载地址必须是合法的 http/https URL")
     request_headers = {"User-Agent": "ikuai-mihomo/1.0"}
     if headers:
         request_headers.update(headers)
     context = ssl._create_unverified_context() if allow_insecure else ssl.create_default_context()
-    opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
-    )
+    if proxy_url:
+        transport = urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+    else:
+        transport = urllib.request.ProxyHandler({})
+    opener = urllib.request.build_opener(transport, urllib.request.HTTPSHandler(context=context))
     failure = "空响应"
     for attempt in range(retries):
         try:

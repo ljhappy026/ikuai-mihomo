@@ -25,6 +25,7 @@ services:
       TZ: ${TZ}
       TRANSPARENT_AVAILABLE: "0"
       DATA_DIR: /data
+      PUBLIC_PROXY_PORT: "17891"
     logging:
       driver: "json-file"
       options:

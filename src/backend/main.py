@@ -22,7 +22,7 @@ from rules import RuleManager
 from settings import Store
 from subscriptions import SubscriptionManager
 from tasks import TaskScheduler
-from util import ValidationError, log_line, require
+from util import DownloadError, ValidationError, log_line, require
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 
@@ -36,7 +36,7 @@ class Application:
         self.front = ProxyFront(self.store, data_dir)
         self.rules = RuleManager(self.store, self.apply_config)
         self.users = UserManager(self.store, self.apply_config)
-        self.geo = GeoManager(self.store, data_dir)
+        self.geo = GeoManager(self.store, data_dir, self.download_proxy_url)
         self.subscriptions = SubscriptionManager(self.store, self.apply_config)
         self.nodes = NodeManager(self.store, self.kernel, self.apply_config)
         self.web: WebServer | None = None
@@ -50,6 +50,23 @@ class Application:
             "kernel_check": self.kernel.check_latest,
         })
         log_line(self.system_log, "应用初始化完成")
+
+    # ------------------------------------------------------------- 下载代理
+
+    def download_proxy_url(self) -> str | None:
+        """内核运行时，用本机 mixed 端口作为公网下载的后备代理。"""
+        settings = self.store.get("settings")
+        if not self.kernel.is_running():
+            return None
+        return f"http://127.0.0.1:{int(settings.get('internal_proxy_port', 17890))}"
+
+    def client_proxy_port(self) -> int:
+        """客户端实际应填的宿主端口；容器内端口不一定等于对外端口。"""
+        settings = self.store.get("settings")
+        try:
+            return int(os.environ.get("PUBLIC_PROXY_PORT") or settings.get("proxy_port", 7890))
+        except (TypeError, ValueError):
+            return int(settings.get("proxy_port", 7890))
 
     # ------------------------------------------------------------- 配置应用
 
@@ -153,6 +170,7 @@ class Application:
             "transparent_available": os.environ.get("TRANSPARENT_AVAILABLE") == "1",
             "panel_port": settings.get("panel_port", 9090),
             "proxy_port": settings.get("proxy_port", 7890),
+            "client_proxy_port": self.client_proxy_port(),
             "node_count": len(self.nodes.list()),
             "selected_node": selected,
             "user_count": len(self.users.list()),
@@ -254,7 +272,14 @@ class Application:
         )
         from util import valid_url, require
         require(valid_url(url), "节点面板下载地址不合法")
-        data = http_get(url, timeout=90, retries=3, max_bytes=64 * 1024 * 1024)
+        try:
+            data = http_get(url, timeout=90, retries=3, max_bytes=64 * 1024 * 1024)
+        except DownloadError:
+            proxy = self.download_proxy_url()
+            if not proxy:
+                raise
+            data = http_get(url, timeout=90, retries=3, max_bytes=64 * 1024 * 1024,
+                            proxy_url=proxy)
         target = Path(self.data_dir) / "config" / "ui"
         temp = target.with_suffix(".tmp")
         if temp.exists():

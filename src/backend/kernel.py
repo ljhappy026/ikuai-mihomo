@@ -82,13 +82,38 @@ class KernelManager:
         except OSError:
             return False
 
+    def _download_proxy_url(self) -> str | None:
+        """内核运行时可用本机 mixed 端口作为公网下载代理。"""
+        settings = self.store.get("settings")
+        if self.is_running():
+            return f"http://127.0.0.1:{int(settings.get('internal_proxy_port', 17890))}"
+        return None
+
+    def _external_get(self, url: str, *, timeout: int, retries: int,
+                      proxy_retries: int = 2, headers: dict | None = None,
+                      max_bytes: int = 128 * 1024 * 1024) -> bytes:
+        """先直连，失败且内核可用时改走本机代理下载 GitHub 资源。"""
+        try:
+            return http_get(url, timeout=timeout, retries=retries,
+                            headers=headers, max_bytes=max_bytes)
+        except DownloadError:
+            proxy = self._download_proxy_url()
+            if not proxy:
+                raise
+            return http_get(url, timeout=timeout, retries=proxy_retries, headers=headers,
+                            max_bytes=max_bytes, proxy_url=proxy)
+
     def check_latest(self) -> dict:
         """检查新版本，返回 {current, latest, update_available, published_at}。"""
         current = self.version()
         api = source_url(self.store, "kernel") or self.store.get("sources").get("kernel", {}).get("release_api", "")
         require(bool(api), "未配置内核 releases API")
         try:
-            data = json.loads(http_get(api, timeout=20, headers={"Accept": "application/vnd.github+json"}))
+            raw = self._external_get(
+                api, timeout=20, retries=1, proxy_retries=1,
+                headers={"Accept": "application/vnd.github+json"},
+            )
+            data = json.loads(raw)
         except (DownloadError, ValueError, json.JSONDecodeError) as exc:
             raise KernelError(f"检查内核版本失败：{exc}") from None
         latest = str(data.get("tag_name", ""))
@@ -100,6 +125,8 @@ class KernelManager:
         def key(value: str):
             return tuple(int(part) for part in _VERSION_RE.search(value).group(0).lstrip("v").split(".")) if _VERSION_RE.search(value) else (0, 0, 0)
 
+        # 回写检查时间与最新版本，面板「上次检查」才会更新，避免看起来像没反应
+        self.store.mark_updated("kernel", {"version": latest})
         return {
             "current": current,
             "latest": latest,
@@ -129,7 +156,7 @@ class KernelManager:
         url = template.format(version=target, asset=asset)
         log_line(self.log_path, f"开始更新内核：{url}")
         try:
-            compressed = http_get(url, timeout=90, retries=3, max_bytes=128 * 1024 * 1024)
+            compressed = self._external_get(url, timeout=90, retries=1, proxy_retries=2)
             binary = gzip.decompress(compressed)
         except (DownloadError, OSError, EOFError) as exc:
             raise KernelError(f"内核下载失败：{exc}") from None

@@ -261,7 +261,7 @@ async function loadStatusPage() {
       </div>
 
       <div class="card" style="grid-column:1/-1">
-        <h2>客户端代理配置 <span class="small muted">HTTP / SOCKS5 同一端口 ${esc(s.proxy_port)} · 管理台 ${esc(s.panel_port)}</span></h2>
+        <h2>客户端代理配置 <span class="small muted">HTTP / SOCKS5 同一端口 ${esc(s.client_proxy_port || s.proxy_port)} · 管理台 ${esc(s.panel_port)}</span></h2>
         <div class="row"><input id="new-user-name" placeholder="用户名" style="width:180px">
           <input id="new-user-pass" placeholder="密码" style="width:200px">
           <button id="btn-add-user" class="primary">新增账号</button></div>
@@ -274,7 +274,7 @@ async function loadStatusPage() {
                 <button class="danger small btn-user-del" data-id="${esc(u.id)}">删除</button></td></tr>`).join('') ||
             '<tr><td colspan="3" class="muted">未配置账号时代理免认证，建议至少添加一个账号</td></tr>'}
         </tbody></table></div>
-        <div class="hint" style="margin-top:8px">客户端填写：代理类型 HTTP 或 SOCKS5，地址为本插件 IP，端口 ${esc(s.proxy_port)}。一人一账号。</div>
+        <div class="hint" style="margin-top:8px">客户端填写：代理类型 HTTP 或 SOCKS5，地址为爱快 LAN IP 或 172.18.20.1，端口 ${esc(s.client_proxy_port || s.proxy_port)}（不是容器内端口 ${esc(s.proxy_port)}）。一人一账号。</div>
       </div>
     </div>`;
 

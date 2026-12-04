@@ -12,10 +12,22 @@ _MIN_SIZE = 64 * 1024
 
 
 class GeoManager:
-    def __init__(self, store: Store, data_dir: str):
+    def __init__(self, store: Store, data_dir: str, proxy_url_fn=None):
         self.store = store
+        self._proxy_url_fn = proxy_url_fn
         self.geo_dir = Path(data_dir) / "geo"
         self.geo_dir.mkdir(parents=True, exist_ok=True)
+
+    def _fetch(self, url: str) -> bytes:
+        """优先直连；内核可用时，直连失败改为经本机 mihomo 代理下载。"""
+        proxy = self._proxy_url_fn() if self._proxy_url_fn else None
+        if proxy:
+            try:
+                return http_get(url, timeout=20, retries=1, max_bytes=128 * 1024 * 1024)
+            except DownloadError:
+                return http_get(url, timeout=90, retries=2, proxy_url=proxy,
+                                max_bytes=128 * 1024 * 1024)
+        return http_get(url, timeout=90, retries=2, max_bytes=128 * 1024 * 1024)
 
     def sources(self) -> dict:
         return self.store.get("sources")
@@ -71,7 +83,7 @@ class GeoManager:
         ordered = [option] + [item for item in sources["options"] if item["name"] != active]
         for candidate in ordered:
             try:
-                data = http_get(candidate["url"], timeout=90, retries=2, max_bytes=128 * 1024 * 1024)
+                data = self._fetch(candidate["url"])
                 if len(data) < _MIN_SIZE:
                     raise DownloadError("文件内容过小，疑似下载失败")
                 filename = self._filename(category, candidate["url"])
