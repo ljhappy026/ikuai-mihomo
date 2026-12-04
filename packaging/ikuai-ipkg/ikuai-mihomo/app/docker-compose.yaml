@@ -12,9 +12,11 @@ services:
     # CPUS_LIMIT / MEMORY_LIMIT / RESTART / TZ）。容器内端口固定写死，避免
     # 引用自定义变量导致 compose 校验失败、容器无法创建。
     # 后端监听容器 9090（管理台）与 7890（客户端代理），此处做端口映射。
+    # 不写 ${HOST_IP}: 前缀，避免爱快把 HOST_IP 注入为 Docker 网桥地址后
+    # 只能从 172.18.20.1 访问，局域网地址 192.168.x.1 反而打不开。
     ports:
-      - ${HOST_IP}:${APP_PORT_WEB}:9090
-      - ${HOST_IP}:17891:7890
+      - "${APP_PORT_WEB}:9090"
+      - "17891:7890"
     volumes:
       - ./data/ikuai-mihomo:/data
     env_file:
